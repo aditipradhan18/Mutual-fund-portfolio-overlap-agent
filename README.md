@@ -1,0 +1,63 @@
+# Mutual Fund Portfolio Overlap and Rebalancing Agent
+
+An n8n webhook workflow that demonstrates mutual-fund look-through, stock overlap, sector concentration and an illustrative asset-class rebalance plan.
+
+## Live demo
+
+Send a `POST` request with JSON to the published workflow:
+
+`https://mutualfund-portfolio18.app.n8n.cloud/webhook/portfolio-audit`
+
+The webhook currently has no authentication. Anyone with the URL can call it. Send only the sample or non-sensitive portfolio inputs below; do not send account credentials, PAN, CAS files or personally identifying information.
+
+## Import the workflow
+
+1. Download [`mutual-fund-portfolio-overlap-agent.json`](./mutual-fund-portfolio-overlap-agent.json).
+2. In n8n, choose **Import from File** (or open a workflow and use **Import JSON**) and select the downloaded file.
+3. Review the nodes and publish the workflow in your own n8n instance to activate its webhook.
+
+## Try the sample request
+
+```json
+{
+  "risk_profile": "Moderate",
+  "positions": [
+    {"scheme": "Nifty 50 Index Fund", "value": 150000, "monthly_sip": 5000},
+    {"scheme": "Large Cap Growth Fund", "value": 100000, "monthly_sip": 3000},
+    {"scheme": "Flexi Cap Equity Fund", "value": 80000, "monthly_sip": 2000},
+    {"scheme": "Short Duration Debt Fund", "value": 70000, "monthly_sip": 0}
+  ]
+}
+```
+
+Windows PowerShell example (replace the URL if using your own instance):
+
+```powershell
+$body = @{
+  risk_profile = "Moderate"
+  positions = @(
+    @{ scheme = "Nifty 50 Index Fund"; value = 150000; monthly_sip = 5000 }
+    @{ scheme = "Large Cap Growth Fund"; value = 100000; monthly_sip = 3000 }
+    @{ scheme = "Flexi Cap Equity Fund"; value = 80000; monthly_sip = 2000 }
+    @{ scheme = "Short Duration Debt Fund"; value = 70000; monthly_sip = 0 }
+  )
+} | ConvertTo-Json -Depth 5
+
+Invoke-RestMethod -Method Post -Uri "https://mutualfund-portfolio18.app.n8n.cloud/webhook/portfolio-audit" -ContentType "application/json" -Body $body
+```
+
+Supported demo scheme names: `Nifty 50 Index Fund`, `Large Cap Growth Fund`, `Flexi Cap Equity Fund`, and `Short Duration Debt Fund`. Risk profiles: `Conservative`, `Moderate`, and `Aggressive`. Values are rupees. `monthly_sip` is optional and defaults to zero.
+
+## What it does
+
+- Validates the risk profile, positions, positive invested values and non-negative SIP amounts.
+- Rejects unsupported scheme names and returns a helpful error without partial audit or rebalance results.
+- Uses the fictional catalogue embedded in the workflow to calculate look-through stock and sector exposures.
+- Returns the top stock exposures, concentration flags, equity/debt summary and a proportional target-mix illustration.
+- Reports SIP values without claiming to reallocate them.
+- Includes a 2.5% illustrative tax placeholder on suggested reductions. This is arbitrary demo math, not a tax-rate estimate, tax advice, statutory rate or capital-gains calculation.
+
+## Data and limitations
+
+The embedded fund holdings are fictional and static. They are not live holdings, market data or representative of real schemes. Concentration thresholds (10% for a named stock and 30% for a sector) are demo thresholds, not regulatory limits. The rebalance is an educational illustration, not personalized investment advice, an optimized plan or a trade instruction. It does not model cost basis, holding periods, taxes, exit loads, goals, liquidity or transaction costs. No trades are placed and no broker is contacted.
+
