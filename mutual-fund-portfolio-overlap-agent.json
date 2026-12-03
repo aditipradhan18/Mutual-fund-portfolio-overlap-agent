@@ -50,6 +50,80 @@
         0
       ],
       "notes": "Returns the Code node JSON. HTTP 400 when status is \"error\", otherwise 200."
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// DEMO ONLY: fictional holdings catalogue. Not live data. No trades, no broker calls, no sensitive data.\nconst CATALOGUE = {\n  \"Nifty 50 Index Fund\": { type: \"Equity\", holdings: [\n    [\"Reliance Industries\",10],[\"HDFC Bank\",9],[\"ICICI Bank\",8],[\"Infosys\",6],[\"Bharti Airtel\",5],\n    [\"Larsen & Toubro\",4],[\"ITC\",4],[\"TCS\",4],[\"Axis Bank\",3],[\"State Bank of India\",3],[\"Other Nifty 50\",44]] },\n  \"Large Cap Growth Fund\": { type: \"Equity\", holdings: [\n    [\"Reliance Industries\",9],[\"HDFC Bank\",8],[\"ICICI Bank\",7],[\"Infosys\",7],[\"Bharti Airtel\",6],\n    [\"Larsen & Toubro\",5],[\"Sun Pharma\",5],[\"TCS\",5],[\"Axis Bank\",4],[\"Mahindra & Mahindra\",4],[\"Other Large Cap\",40]] },\n  \"Flexi Cap Equity Fund\": { type: \"Equity\", holdings: [\n    [\"Reliance Industries\",8],[\"HDFC Bank\",7],[\"ICICI Bank\",6],[\"Infosys\",6],[\"Bharti Airtel\",4],\n    [\"Larsen & Toubro\",5],[\"Sun Pharma\",4],[\"TCS\",4],[\"Zomato\",4],[\"Mahindra & Mahindra\",4],[\"Other Flexi Cap\",48]] },\n  \"Short Duration Debt Fund\": { type: \"Debt\", holdings: [[\"Government and corporate bonds\",100]] }\n};\nconst SECTOR_MAP = {\n  \"Reliance Industries\":\"Energy & Retail\",\"HDFC Bank\":\"Financials\",\"ICICI Bank\":\"Financials\",\"Axis Bank\":\"Financials\",\n  \"State Bank of India\":\"Financials\",\"Infosys\":\"Information Technology\",\"TCS\":\"Information Technology\",\n  \"Bharti Airtel\":\"Telecom\",\"Larsen & Toubro\":\"Industrials\",\"ITC\":\"Consumer Staples\",\"Sun Pharma\":\"Healthcare\",\n  \"Mahindra & Mahindra\":\"Automotive\",\"Zomato\":\"Consumer Services\",\"Government and corporate bonds\":\"Debt\"\n};\nconst TARGETS = { conservative: [\"Conservative\",35,65], moderate: [\"Moderate\",60,40], aggressive: [\"Aggressive\",80,20] };\nconst STOCK_WARN_PCT = 10, SECTOR_WARN_PCT = 30, PLACEHOLDER_RATE = 0.025;\nconst SUPPORTED = Object.keys(CATALOGUE);\nconst SOURCE_NOTE = \"Illustrative demo only: results use a small fictional holdings catalogue embedded in this workflow. They are not live fund holdings or market data and do not reflect any real scheme.\";\nconst DISCLAIMER = \"Educational illustration only; not financial advice. No trades were placed and no broker was contacted. Consult a qualified adviser before acting.\";\nconst TAX_NOTE = \"illustrative_tax_placeholder is an arbitrary demo placeholder equal to 2.5% of each suggested reduction. It is NOT a tax-rate estimate, NOT tax advice, NOT a statutory rate and NOT a capital-gains calculation.\";\nconst r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;\nconst fail = (msg) => ({ status: \"error\", error: msg, supported_schemes: SUPPORTED, source_note: SOURCE_NOTE });\nconst isNum = (x) => typeof x === \"number\" && Number.isFinite(x);\n\nfunction run() {\n  const first = $input.first();\n  const fj = first && first.json ? first.json : {};\n  const rawRisk = fj[\"Risk profile\"];\n  const rawPos = fj[\"positions_json\"];\n  if (typeof rawPos !== \"string\" || rawPos.trim() === \"\") return fail(\"positions_json is required: paste a JSON array of positions.\");\n  let parsed;\n  try { parsed = JSON.parse(rawPos); } catch (e) { return fail(\"positions_json is not valid JSON. Paste a JSON array like the sample shown on the form.\"); }\n  if (!Array.isArray(parsed)) return fail(\"positions_json must be a JSON array of position objects.\");\n  // Form values may be strings: convert only plain non-negative decimal numbers (commas allowed); anything else stays invalid.\n  const toNum = (x) => {\n    if (typeof x === \"number\") return x;\n    if (typeof x === \"string\") {\n      const t = x.replace(/,/g, \"\").trim();\n      return /^[0-9]+([.][0-9]+)?$/.test(t) ? Number(t) : NaN;\n    }\n    return x;\n  };\n  const positions = parsed.map((p) => {\n    if (!p || typeof p !== \"object\" || Array.isArray(p)) return p;\n    const noSip = p.monthly_sip === undefined || p.monthly_sip === null || (typeof p.monthly_sip === \"string\" && p.monthly_sip.trim() === \"\");\n    return Object.assign({}, p, { value: toNum(p.value), monthly_sip: noSip ? undefined : toNum(p.monthly_sip) });\n  });\n  const body = { risk_profile: rawRisk, positions: positions };\n  if (!body || typeof body !== \"object\" || Array.isArray(body)) return fail(\"Form input must include a risk profile and positions_json.\");\n  if (typeof body.risk_profile !== \"string\") return fail(\"Risk profile is required. Supported values: Conservative, Moderate, Aggressive.\");\n  const tgt = TARGETS[body.risk_profile.trim().toLowerCase()];\n  if (!tgt) return fail(\"Unsupported risk profile. Supported values: Conservative, Moderate, Aggressive.\");\n  if (!Array.isArray(body.positions) || body.positions.length === 0) return fail(\"positions must be a non-empty array.\");\n  const lookup = {};\n  SUPPORTED.forEach((s) => { lookup[s.toLowerCase()] = s; });\n  const combined = {};\n  const unknown = [];\n  for (let i = 0; i < body.positions.length; i++) {\n    const p = body.positions[i];\n    const label = \"positions[\" + i + \"]\";\n    if (!p || typeof p !== \"object\" || Array.isArray(p)) return fail(label + \" must be an object with scheme and value.\");\n    if (typeof p.scheme !== \"string\" || p.scheme.trim() === \"\") return fail(label + \".scheme must be a non-empty string.\");\n    if (!isNum(p.value) || p.value <= 0) return fail(label + \".value must be a finite number greater than zero (rupees).\");\n    let sip = 0;\n    if (p.monthly_sip !== undefined && p.monthly_sip !== null) {\n      if (!isNum(p.monthly_sip) || p.monthly_sip < 0) return fail(label + \".monthly_sip, when supplied, must be a finite number that is zero or greater.\");\n      sip = p.monthly_sip;\n    }\n    const canon = lookup[p.scheme.trim().toLowerCase()];\n    if (!canon) { unknown.push(p.scheme.trim()); continue; }\n    if (!combined[canon]) combined[canon] = { value: 0, sip: 0 };\n    combined[canon].value += p.value;\n    combined[canon].sip += sip;\n  }\n  if (unknown.length > 0) return fail(\"Unknown scheme(s) for this demo: \" + unknown.join(\", \") + \". No audit or rebalancing was produced. Use only the supported demo scheme names.\");\n\n  const names = Object.keys(combined);\n  let total = 0;\n  names.forEach((n) => { total += combined[n].value; });\n  const stocks = {}, sectors = {};\n  let equity = 0, debt = 0, totalSip = 0;\n  names.forEach((n) => {\n    const c = CATALOGUE[n], v = combined[n].value;\n    totalSip += combined[n].sip;\n    if (c.type === \"Equity\") equity += v; else debt += v;\n    c.holdings.forEach((h) => {\n      const hv = v * h[1] / 100;\n      const isOther = h[0].indexOf(\"Other\") === 0;\n      const sector = isOther ? \"Other\" : SECTOR_MAP[h[0]];\n      if (!stocks[h[0]]) stocks[h[0]] = { value: 0, sector: sector, named: !isOther && sector !== \"Debt\" };\n      stocks[h[0]].value += hv;\n      sectors[sector] = (sectors[sector] || 0) + hv;\n    });\n  });\n  const pct = (v) => r2(v / total * 100);\n\n  const funds = names.map((n) => ({\n    scheme: n, type: CATALOGUE[n].type, value: r2(combined[n].value), portfolio_weight_pct: pct(combined[n].value),\n    monthly_sip: r2(combined[n].sip),\n    sip_note: \"Monthly SIP reported as supplied; it has not been reallocated.\"\n  }));\n  const topStocks = Object.keys(stocks).filter((k) => stocks[k].named)\n    .map((k) => ({ stock: k, sector: stocks[k].sector, value: r2(stocks[k].value), portfolio_weight_pct: pct(stocks[k].value) }))\n    .sort((a, b) => b.value - a.value).slice(0, 10);\n  const sectorExp = Object.keys(sectors)\n    .map((k) => ({ sector: k, value: r2(sectors[k]), portfolio_weight_pct: pct(sectors[k]) }))\n    .sort((a, b) => b.value - a.value);\n\n  const warnings = [];\n  Object.keys(stocks).forEach((k) => {\n    if (stocks[k].named && stocks[k].value / total * 100 > STOCK_WARN_PCT)\n      warnings.push({ type: \"stock\", name: k, portfolio_weight_pct: pct(stocks[k].value), threshold_pct: STOCK_WARN_PCT, message: k + \" exceeds the \" + STOCK_WARN_PCT + \"% demo stock threshold. Demo thresholds, not regulatory limits.\" });\n  });\n  Object.keys(sectors).forEach((k) => {\n    if (k !== \"Other\" && k !== \"Debt\" && sectors[k] / total * 100 > SECTOR_WARN_PCT)\n      warnings.push({ type: \"sector\", name: k, portfolio_weight_pct: pct(sectors[k]), threshold_pct: SECTOR_WARN_PCT, message: k + \" exceeds the \" + SECTOR_WARN_PCT + \"% demo sector threshold. Demo thresholds, not regulatory limits.\" });\n  });\n\n  const targetEqPct = tgt[1], targetDebtPct = tgt[2];\n  const targetEquity = total * targetEqPct / 100, targetDebt = total * targetDebtPct / 100;\n  const eqGap = targetEquity - equity;\n  const hasEq = equity > 0, hasDebt = debt > 0;\n  const implementable = hasEq && hasDebt;\n  const notes = [];\n  if (!implementable) {\n    const missing = !hasEq ? \"equity\" : \"debt\";\n    notes.push(\"The target mix cannot be fully implemented with the supplied funds: no \" + missing + \" fund was supplied and this demo does not create positions in a missing asset class. No changes are suggested.\");\n  }\n  const plan = names.map((n) => {\n    const c = CATALOGUE[n], v = combined[n].value;\n    let change = 0;\n    if (implementable) {\n      change = c.type === \"Equity\" ? eqGap * v / equity : -eqGap * v / debt;\n    }\n    const target = v + change;\n    const reduction = change < 0 ? -change : 0;\n    return {\n      scheme: n, type: c.type, current_value: r2(v), current_weight_pct: pct(v),\n      target_value: r2(target), target_weight_pct: pct(target),\n      suggested_change: r2(change),\n      action: Math.abs(change) < 0.005 ? \"Hold\" : (change > 0 ? \"Illustrative addition\" : \"Illustrative reduction\"),\n      illustrative_tax_placeholder: r2(reduction * PLACEHOLDER_RATE),\n      illustrative_tax_placeholder_note: \"Arbitrary demo placeholder (2.5% of suggested reduction); not a tax estimate or advice.\",\n      monthly_sip: r2(combined[n].sip),\n      sip_note: \"SIP acknowledged and unchanged; no SIP reallocation was calculated.\"\n    };\n  });\n\n  return {\n    status: \"success\",\n    source_note: SOURCE_NOTE,\n    disclaimer: DISCLAIMER,\n    portfolio_summary: {\n      total_value: r2(total), equity_value: r2(equity), debt_value: r2(debt),\n      equity_pct: pct(equity), debt_pct: pct(debt), risk_profile: tgt[0],\n      target_equity_pct: targetEqPct, target_debt_pct: targetDebtPct,\n      target_equity_value: r2(targetEquity), target_debt_value: r2(targetDebt),\n      equity_gap: r2(eqGap), debt_gap: r2(-eqGap),\n      total_monthly_sip: r2(totalSip),\n      sip_note: \"Monthly SIPs were received and acknowledged. They have not been reallocated.\",\n      target_fully_implementable: implementable\n    },\n    funds: funds,\n    top_stock_exposures: topStocks,\n    sector_exposures: sectorExp,\n    concentration_warnings: warnings,\n    concentration_note: \"Thresholds (any named stock above \" + STOCK_WARN_PCT + \"%, any sector above \" + SECTOR_WARN_PCT + \"% of portfolio) are demo thresholds, not regulatory limits. 'Other' and 'Debt' buckets are not tested.\",\n    rebalance_plan: plan,\n    rebalance_notes: notes.concat([\"Suggested changes are illustrative only; no trades were placed.\"]),\n    tax_placeholder_note: TAX_NOTE\n  };\n}\n\nlet out;\ntry { out = run(); } catch (e) { out = fail(\"Unexpected error while processing the request. No results were produced.\"); }\n\nconst esc = (s) => String(s).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\").replace(/\"/g, \"&quot;\");\nconst inr = (x) => \"Rs. \" + Number(x).toLocaleString(\"en-IN\", { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst pc = (x) => Number(x).toFixed(2) + \"%\";\nconst tbl = (h, rows) => \"<table style='border-collapse:collapse;width:100%;margin:8px 0;font-size:14px'><tr>\" +\n  h.map((c) => \"<th style='border:1px solid #ccc;padding:4px;text-align:left;background:#f4f4f4'>\" + esc(c) + \"</th>\").join(\"\") + \"</tr>\" +\n  rows.map((r) => \"<tr>\" + r.map((c) => \"<td style='border:1px solid #ccc;padding:4px'>\" + esc(c) + \"</td>\").join(\"\") + \"</tr>\").join(\"\") + \"</table>\";\nconst banner = \"<div style='border:2px solid #b45309;background:#fffbeb;padding:8px;margin-bottom:12px'><b>FICTIONAL DEMO DATA - educational illustration only, not financial advice.</b><br>No live holdings or market data are used. No trades were placed and no broker was contacted. No tax calculation is performed.</div>\";\nlet html;\nif (out.status === \"success\") {\n  const s = out.portfolio_summary;\n  html = banner + \"<h2>Portfolio health report (illustrative)</h2>\" +\n    \"<p>\" + esc(out.source_note) + \"</p>\" +\n    \"<h3>Summary</h3>\" + tbl([\"Item\", \"Value\"], [\n      [\"Risk profile\", s.risk_profile], [\"Total value\", inr(s.total_value)],\n      [\"Equity\", inr(s.equity_value) + \" (\" + pc(s.equity_pct) + \")\"], [\"Debt\", inr(s.debt_value) + \" (\" + pc(s.debt_pct) + \")\"],\n      [\"Target mix (equity/debt)\", s.target_equity_pct + \"/\" + s.target_debt_pct],\n      [\"Equity gap vs target\", inr(s.equity_gap)], [\"Total monthly SIP (acknowledged, not reallocated)\", inr(s.total_monthly_sip)]]) +\n    \"<h3>Funds</h3>\" + tbl([\"Scheme\", \"Type\", \"Value\", \"Weight\", \"Monthly SIP\"], out.funds.map((f) => [f.scheme, f.type, inr(f.value), pc(f.portfolio_weight_pct), inr(f.monthly_sip)])) +\n    \"<h3>Top stock exposures (overlap across funds)</h3>\" + tbl([\"Stock\", \"Sector\", \"Value\", \"Portfolio weight\"], out.top_stock_exposures.map((x) => [x.stock, x.sector, inr(x.value), pc(x.portfolio_weight_pct)])) +\n    \"<h3>Sector exposures</h3>\" + tbl([\"Sector\", \"Value\", \"Portfolio weight\"], out.sector_exposures.map((x) => [x.sector, inr(x.value), pc(x.portfolio_weight_pct)])) +\n    \"<h3>Concentration warnings</h3>\" + (out.concentration_warnings.length === 0 ? \"<p>None triggered.</p>\" : \"<ul>\" + out.concentration_warnings.map((w) => \"<li>\" + esc(w.message) + \" (\" + pc(w.portfolio_weight_pct) + \")</li>\").join(\"\") + \"</ul>\") +\n    \"<p><i>\" + esc(out.concentration_note) + \"</i></p>\" +\n    \"<h3>Illustrative rebalancing plan (no trades placed)</h3>\" + tbl([\"Scheme\", \"Current\", \"Target\", \"Suggested change\", \"Illustrative placeholder (arbitrary demo figure)\"],\n      out.rebalance_plan.map((x) => [x.scheme, inr(x.current_value), inr(x.target_value), inr(x.suggested_change), inr(x.illustrative_tax_placeholder)])) +\n    \"<ul>\" + out.rebalance_notes.map((n) => \"<li>\" + esc(n) + \"</li>\").join(\"\") + \"</ul>\" +\n    \"<p>\" + esc(out.tax_placeholder_note) + \"</p>\" +\n    \"<p>\" + esc(out.disclaimer) + \"</p>\";\n} else {\n  html = banner + \"<h2>Input could not be processed</h2><p><b>\" + esc(out.error) + \"</b></p>\" +\n    \"<p>No audit or rebalancing results were produced. Go back and resubmit the form.</p>\" +\n    \"<p>Supported demo schemes:</p><ul>\" + out.supported_schemes.map((n) => \"<li>\" + esc(n) + \"</li>\").join(\"\") + \"</ul>\" +\n    \"<p>\" + esc(out.source_note) + \"</p>\";\n}\nreturn [{ json: Object.assign({}, out, { result_html: html }) }];\n"
+      },
+      "id": "cd85af54-8445-45ae-9045-a4e58dfe23b8",
+      "name": "Form: Validate, Audit and Rebalance (Demo Catalogue)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        192
+      ],
+      "notes": "Parses positions_json, converts numeric strings safely, then applies the same validation, fictional catalogue and calculations as the webhook branch. Invalid input returns an error with no partial results. Also builds the HTML shown on the ending page."
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.result_html }}"
+      },
+      "id": "d30a48e8-4e41-4632-84a3-d782325a62bf",
+      "name": "Form Ending: Show Report or Error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        448,
+        192
+      ],
+      "webhookId": "24fec631-a259-41f6-9750-af3f453f4842",
+      "notes": "Displays the labeled fictional-demo report or a clear validation error."
+    },
+    {
+      "parameters": {
+        "formTitle": "Mutual Fund Portfolio Overlap and Rebalancing Agent",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Risk profile",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Conservative"
+                  },
+                  {
+                    "option": "Moderate"
+                  },
+                  {
+                    "option": "Agressive"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "positions_json",
+              "fieldType": "textarea",
+              "placeholder": "[{\"scheme\":\"Nifty 50 Index Fund\",\"value\":150000,\"monthly_sip\":5000},{\"scheme\":\"Large Cap Growth Fund\",\"value\":100000,\"monthly_sip\":3000}]",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        16,
+        192
+      ],
+      "id": "7fe3dc54-c04a-48be-a055-77f5ea5e4132",
+      "name": "On form submission",
+      "webhookId": "ad8fd86b-939b-48c7-a86e-69e1c919066d"
     }
   ],
   "pinData": {},
@@ -75,6 +149,28 @@
           }
         ]
       ]
+    },
+    "Form: Validate, Audit and Rebalance (Demo Catalogue)": {
+      "main": [
+        [
+          {
+            "node": "Form Ending: Show Report or Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Form: Validate, Audit and Rebalance (Demo Catalogue)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -83,7 +179,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "75fcc141-f201-4bcb-868e-a145e230282a",
+  "versionId": "4baf95f5-f497-43fc-bd46-92b1338b7578",
   "meta": {
     "instanceId": "3aa836fcfa2af752a83d646c2522dd9d1cef540ec6d0a01be2033108c7bbb951"
   },
