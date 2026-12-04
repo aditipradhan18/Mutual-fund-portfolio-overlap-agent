@@ -61,3 +61,10 @@ Supported demo scheme names: `Nifty 50 Index Fund`, `Large Cap Growth Fund`, `Fl
 
 The embedded fund holdings are fictional and static. They are not live holdings, market data or representative of real schemes. Concentration thresholds (10% for a named stock and 30% for a sector) are demo thresholds, not regulatory limits. The rebalance is an educational illustration, not personalized investment advice, an optimized plan or a trade instruction. It does not model cost basis, holding periods, taxes, exit loads, goals, liquidity or transaction costs. No trades are placed and no broker is contacted.
 
+
+## Guided portfolio page
+
+The custom UI at `docs/index.html` provides a fund selector, current/lump-sum and monthly SIP amount fields, an add-fund control, and a prefilled fictional demo portfolio. It submits JSON to the `portfolio-audit-ui-v3` webhook.
+
+To publish the page, configure GitHub Pages to deploy from the `main` branch `/docs` folder. Import `portfolio-review-webapp-backend.json` into n8n as a new workflow and publish it. The backend allows the GitHub Pages origin `https://aditipradhan18.github.io`.
+
