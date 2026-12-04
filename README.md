@@ -64,7 +64,7 @@ The report includes a 2.5% `illustrative_tax_placeholder` solely as arbitrary de
 
 ## Guided portfolio page
 
-The custom UI at `docs/index.html` provides a fund selector, current/lump-sum and monthly SIP amount fields, an add-fund control, and a prefilled sample portfolio. It submits those input amounts and risk profile to the `portfolio-audit-ui-v3` webhook. The UI makes data entry easier; it does not make the holdings catalogue live.
+The custom UI at `docs/index.html` starts with an introduction screen showing the review features, process and mock-data note. Its **Start portfolio review** button opens the form, which provides a fund selector, current/lump-sum and monthly SIP amount fields, an add-fund control, and a prefilled sample portfolio. It submits those input amounts and risk profile to the `portfolio-audit-ui-v3` webhook. The UI makes data entry easier; it does not make the holdings catalogue live.
 
 To publish the page, configure GitHub Pages to deploy from the `main` branch `/docs` folder. Import `portfolio-review-webapp-backend.json` into n8n as a new workflow and publish it. The backend allows the GitHub Pages origin `https://aditipradhan18.github.io`.
 
