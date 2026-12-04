@@ -41,7 +41,7 @@ $body = @{
   )
 } | ConvertTo-Json -Depth 5
 
-Invoke-RestMethod -Method Post -Uri "https://mutualfund-portfolio18.app.n8n.cloud/webhook/portfolio-audit-csv-v2" -ContentType "application/json" -Body $body
+Invoke-RestMethod -Method Post -Uri "https://mutualfund-portfolio18.app.n8n.cloud/webhook/portfolio-audit" -ContentType "application/json" -Body $body
 ```
 
 Supported demo scheme names: `Nifty 50 Index Fund`, `Large Cap Growth Fund`, `Flexi Cap Equity Fund`, and `Short Duration Debt Fund`. Risk profiles: `Conservative`, `Moderate`, and `Aggressive`. Values are rupees. `monthly_sip` is optional and defaults to zero. Other scheme names fail safely: the workflow returns a clear validation error and does not produce a partial audit or rebalance plan.
